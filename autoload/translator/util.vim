@@ -76,6 +76,9 @@ function! translator#util#visual_select(range, line1, line2) abort
 
   " getregion() 按 visualmode() 处理字符/行/块三种选区：块选区只取列范围内
   " 的内容，不会把没选中的列也发出去；多行之间用换行保留行结构。
+  if !exists('*getregion')
+    return join(getline(a:line1, a:line2), "\n")
+  endif
   let region = getregion(getpos("'<"), getpos("'>"), {'type': visualmode()})
   if empty(region)
     call translator#util#show_msg('No lines were selected', 'error')
