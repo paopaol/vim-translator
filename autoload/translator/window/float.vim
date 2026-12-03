@@ -128,10 +128,14 @@ function! s:win_exists(winid) abort
   return !empty(getwininfo(a:winid))
 endfunction
 
+let s:closing = 0
 function! s:win_close_float() abort
-  if win_getid() == s:winid
+  " 关窗会再触发 BufLeave，防止自己调自己
+  if s:closing
     return
-  else
+  endif
+  let s:closing = 1
+  try
     if s:win_exists(s:winid)
       call nvim_win_close(s:winid, v:true)
     endif
@@ -141,7 +145,14 @@ function! s:win_close_float() abort
     if exists('#close_translator_window')
       autocmd! close_translator_window
     endif
-  endif
+  finally
+    let s:closing = 0
+  endtry
+endfunction
+
+" 给 buffer 里的 q 映射用
+function! translator#window#float#close() abort
+  call s:win_close_float()
 endfunction
 
 function! translator#window#float#has_scroll() abort
@@ -208,8 +219,10 @@ function! translator#window#float#create(linelist, configs) abort
         \ }
   let bufnr = translator#buffer#create_scratch_buf(a:linelist)
   call translator#buffer#init(bufnr)
-  let winid = nvim_open_win(bufnr, v:false, options)
+  " 直接把焦点交给弹窗，省得用户再自己切过去
+  let winid = nvim_open_win(bufnr, v:true, options)
   call translator#window#init(winid)
+  call nvim_buf_set_keymap(bufnr, 'n', 'q', '<Cmd>call translator#window#float#close()<CR>', {'noremap': v:true, 'silent': v:true})
 
   let bd_options = {
         \ 'relative': 'editor',
@@ -226,12 +239,11 @@ function! translator#window#float#create(linelist, configs) abort
   let bd_winid = nvim_open_win(bd_bufnr, v:false, bd_options)
   call nvim_win_set_option(bd_winid, 'winhl', 'Normal:TranslatorBorder')
 
-  " NOTE: dont use call nvim_set_current_win(s:translator_winid)
-  noautocmd call win_gotoid(winid)
-  noautocmd wincmd p
   augroup close_translator_window
     autocmd!
-    autocmd CursorMoved,CursorMovedI,InsertEnter,TermEnter,BufLeave <buffer>
+    " 焦点已经在弹窗里：光标移动不再关窗（要能翻页），
+    " 只有离开这个 buffer 或开始输入时才收起来
+    autocmd InsertEnter,TermEnter,BufLeave <buffer>
           \ call timer_start(100, { -> s:win_close_float() })
   augroup END
   let s:winid = winid

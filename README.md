@@ -127,7 +127,7 @@ vmap <silent> <Leader>r <Plug>TranslateRV
 nmap <silent> <Leader>x <Plug>TranslateX
 ```
 
-Once the translation window is opened, type `<C-w>p` to jump into it and again to jump back
+In Neovim the cursor moves into the floating window as it opens: press `q` to close it, or simply move to another window.
 
 Beside, there is a function which can be used to scroll window, only works in neovim.
 
