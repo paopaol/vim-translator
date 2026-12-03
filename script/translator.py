@@ -291,7 +291,9 @@ class GoogleTranslator(BaseTranslator):
             return None
         try:
             obj = json.loads(resp)
-        except:
+        except ValueError:
+            return None
+        if not isinstance(obj, list) or not obj or not isinstance(obj[0], list):
             return None
 
         res = self.create_translation(sl, tl, text)
@@ -304,23 +306,25 @@ class GoogleTranslator(BaseTranslator):
 
     def get_phonetic(self, obj):
         for x in obj[0]:
-            if len(x) == 4:
+            if x and len(x) == 4:
                 return x[3]
         return ""
 
     def get_paraphrase(self, obj):
         paraphrase = ""
         for x in obj[0]:
-            if x[0]:
+            if x and x[0]:
                 paraphrase += x[0]
         return paraphrase
 
     def get_explains(self, obj):
         explains = []
-        if obj[1]:
+        if len(obj) > 1 and obj[1]:
             for x in obj[1]:
+                if not x or not x[0]:
+                    continue
                 expl = "[{}] ".format(x[0][0])
-                for i in x[2]:
+                for i in x[2] or []:
                     expl += i[0] + ";"
                 explains.append(expl)
         return explains
@@ -330,10 +334,14 @@ class GoogleTranslator(BaseTranslator):
             return []
         result = []
         for x in resp[12]:
+            if not x or not x[0]:
+                continue
             result.append("[{}]".format(x[0]))
-            for y in x[1]:
+            for y in x[1] or []:
+                if not y:
+                    continue
                 result.append("- {}".format(y[0]))
-                if len(y) >= 3:
+                if len(y) >= 3 and y[2]:
                     result.append("  * {}".format(y[2]))
         return result
 
@@ -344,8 +352,8 @@ class GoogleTranslator(BaseTranslator):
         result = []
         for x in resp[5]:
             # result.append('- {}'.format(x[0]))
-            for i in x[2]:
-                if i[0] != definition:
+            for i in x[2] or []:
+                if i and i[0] != definition:
                     result.append(" * {}".format(i[0]))
         return result
 
@@ -697,8 +705,11 @@ def main():
     args.text = [ sanitize_input_text(x) for x in args.text ]
 
     text = " ".join(args.text).strip("'").strip('"').strip()
-    text = re.sub(r"([a-z])([A-Z][a-z])", r"\1 \2", text)
-    text = re.sub(r"([a-zA-Z])_([a-zA-Z])", r"\1 \2", text).lower()
+    # 只有单个单词/标识符才拆驼峰和下划线；整句、整段代码原样发出去，
+    # 否则 EXPECT_TRUE、make_shared 会被拆成普通词组并小写。
+    if not re.search(r"\s", text):
+        text = re.sub(r"([a-z])([A-Z][a-z])", r"\1 \2", text)
+        text = re.sub(r"([a-zA-Z])_([a-zA-Z])", r"\1 \2", text).lower()
     engines = args.engines
     to_lang = args.target_lang
     from_lang = args.source_lang
@@ -713,11 +724,14 @@ def main():
     translation["results"] = []
 
     def runner(translator):
-        res = translator.translate(from_lang, to_lang, text, options)
+        try:
+            res = translator.translate(from_lang, to_lang, text, options)
+        except Exception as error:
+            # 一个引擎解析失败不该丢掉整次翻译，也不该抛到 stderr 吓人
+            sys.stderr.write("Engine %s failed: %s\n" % (translator._name, error))
+            return
         if res:
             translation["results"].append(copy.deepcopy(res))
-        else:
-            translation["status"] = 0
 
     threads = []
     for e in engines:
@@ -734,6 +748,9 @@ def main():
 
     list(map(lambda x: x.start(), threads))
     list(map(lambda x: x.join(), threads))
+
+    # 只要有一个引擎翻出来了就算成功；多引擎默认列表里挂几个不该连累整体
+    translation["status"] = 1 if translation["results"] else 0
 
     sys.stdout.write(json.dumps(translation))
 
