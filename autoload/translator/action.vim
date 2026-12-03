@@ -25,14 +25,14 @@ function! translator#action#window(translations) abort
       call add(content, phonetic)
     endif
     if !empty(t.paraphrase)
-      " 译文保留原文的换行：第一行带标记，其余对齐缩进
+      " 译文保留原文的换行：只有第一行带标记，其余顶格，代码缩进才对得上
       let plines = split(t['paraphrase'], "\n", 1)
       while !empty(plines) && plines[-1] =~# '^\s*$'
         call remove(plines, -1)
       endwhile
       let first = 1
       for pline in plines
-        call add(content, (first ? marker : '  ') . pline)
+        call add(content, (first ? marker : '') . pline)
         let first = 0
       endfor
     endif
