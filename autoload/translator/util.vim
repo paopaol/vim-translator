@@ -101,7 +101,7 @@ function! translator#util#text_proc(text) abort
   let text = substitute(a:text, "\r\n", "\n", 'g')
   let text = substitute(text, '^\_s\+', '', '')
   let text = substitute(text, '\_s\+$', '', '')
-  let text = escape(text, '"')
+  " 文本是按 argv 传给 python 的，不经过 shell，不用转义引号
   let text = printf('"%s"', text)
   return text
 endfunction
