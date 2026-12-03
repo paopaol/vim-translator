@@ -7,12 +7,12 @@
 function! translator#action#window(translations) abort
   let marker = '• '
   let content = []
-  if len(a:translations['text']) > 30
-    let text = a:translations['text'][:30] . '...'
-  else
-    let text = a:translations['text']
+  " 标题行不能带换行：nvim_buf_set_lines 会把换行写成 NUL
+  let header = substitute(a:translations['text'], "\n", ' ', 'g')
+  if len(header) > 30
+    let header = header[:30] . '...'
   endif
-  call add(content, printf('⟦ %s ⟧', text))
+  call add(content, printf('⟦ %s ⟧', header))
 
   for t in a:translations['results']
     if empty(t.paraphrase) && empty(t.explains)
@@ -25,8 +25,16 @@ function! translator#action#window(translations) abort
       call add(content, phonetic)
     endif
     if !empty(t.paraphrase)
-      let paraphrase = marker . t['paraphrase']
-      call add(content, paraphrase)
+      " 译文保留原文的换行：第一行带标记，其余对齐缩进
+      let plines = split(t['paraphrase'], "\n", 1)
+      while !empty(plines) && plines[-1] =~# '^\s*$'
+        call remove(plines, -1)
+      endwhile
+      let first = 1
+      for pline in plines
+        call add(content, (first ? marker : '  ') . pline)
+        let first = 0
+      endfor
     endif
     if !empty(t.explains)
       for expl in t.explains
@@ -52,19 +60,18 @@ function! translator#action#echo(translations) abort
       let phonetic = printf('[%s]', t.phonetic)
     endif
     if !empty(t.paraphrase) && empty(paraphrase)
-      let paraphrase = t.paraphrase
+      let paraphrase = substitute(t.paraphrase, "\n", ' ', 'g')
     endif
     if !empty(t.explains) && empty(explains)
       let explains = join(t.explains, ' ')
     endif
   endfor
 
-  if len(a:translations['text']) > 30
-    let text = a:translations['text'][:30] . '...'
-  else
-    let text = a:translations['text']
+  let header = substitute(a:translations['text'], "\n", ' ', 'g')
+  if len(header) > 30
+    let header = header[:30] . '...'
   endif
-  call translator#util#echo('Function', text)
+  call translator#util#echo('Function', header)
   call translator#util#echon('Constant', '==>')
   call translator#util#echon('Type', phonetic)
   call translator#util#echon('Normal', paraphrase)
