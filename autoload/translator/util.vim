@@ -69,26 +69,24 @@ endfunction
 
 function! translator#util#visual_select(range, line1, line2) abort
   if a:range == 0
-    let lines = [expand('<cword>')]
+    return expand('<cword>')
   elseif a:range == 1
-    let lines = [getline('.')]
-  else
-    if a:line1 == a:line2
-      " https://vi.stackexchange.com/a/11028/17515
-      let [lnum1, col1] = getpos("'<")[1:2]
-      let [lnum2, col2] = getpos("'>")[1:2]
-      let lines = getline(lnum1, lnum2)
-      if empty(lines)
-        call floaterm#util#show_msg('No lines were selected', 'error')
-        return
-      endif
-      let lines[-1] = lines[-1][: col2 - 1]
-      let lines[0] = lines[0][col1 - 1:]
-    else
-      let lines = getline(a:line1, a:line2)
-    endif
+    return getline('.')
   endif
-  return join(lines)
+
+  " getregion() 按 visualmode() 处理字符/行/块三种选区：块选区只取列范围内
+  " 的内容，不会把没选中的列也发出去；多行之间用换行保留行结构。
+  let region = getregion(getpos("'<"), getpos("'>"), {'type': visualmode()})
+  if empty(region)
+    call translator#util#show_msg('No lines were selected', 'error')
+    return ''
+  endif
+
+  let lines = []
+  for line in region
+    call add(lines, substitute(line, '\s\+$', '', ''))
+  endfor
+  return join(lines, "\n")
 endfunction
 
 function! translator#util#safe_trim(text) abort
@@ -96,10 +94,10 @@ function! translator#util#safe_trim(text) abort
 endfunction
 
 function! translator#util#text_proc(text) abort
-  let text = substitute(a:text, "\n", ' ', 'g')
-  let text = substitute(text, "\n\r", ' ', 'g')
-  let text = substitute(text, '\v^\s+', '', '')
-  let text = substitute(text, '\v\s+$', '', '')
+  " 换行要留着：多行选区靠它按行翻回来
+  let text = substitute(a:text, "\r\n", "\n", 'g')
+  let text = substitute(text, '^\_s\+', '', '')
+  let text = substitute(text, '\_s\+$', '', '')
   let text = escape(text, '"')
   let text = printf('"%s"', text)
   return text
